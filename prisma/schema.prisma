@@ -14,43 +14,265 @@ datasource db {
 }
 
 model PracticeDefinition {
-  id                  String            @id @default(cuid())
-  communityId         String?
-  key                 String            @unique
-  name                String
-  descriptionMarkdown String?
-  category            PracticeCategory  @default(other)
-  createdAt           DateTime          @default(now())
-  updatedAt           DateTime          @updatedAt
+  id                    String                @id @default(cuid())
+  communityId           String?
+  key                   String                @unique
+  name                  String
+  descriptionMarkdown   String?
+  category              PracticeCategory      @default(other)
+  defaultDurationMinutes Int?
+  recommendedFrequency  String?               // e.g., "daily", "3x per week"
+  difficultyLevel       DifficultyLevel       @default(beginner)
+  isTemplate            Boolean               @default(false)
+  templateSourceId      String?
+  iconEmoji             String?
+  colorHex              String?
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
 
-  sessions            PracticeSession[]
+  sessions              PracticeSession[]
+  goals                 PracticeGoal[]
+  reminders             PracticeReminder[]
+  tags                  PracticeTagRelation[]
+  templateSource        PracticeDefinition?   @relation("PracticeTemplates", fields: [templateSourceId], references: [id], onDelete: SetNull)
+  derivedPractices      PracticeDefinition[]  @relation("PracticeTemplates")
 
   @@index([communityId])
   @@index([category])
+  @@index([isTemplate])
 }
 
 model PracticeSession {
-  id               String             @id @default(cuid())
-  memberId         String
-  practiceId       String
-  startAt          DateTime
-  endAt            DateTime?
-  durationMinutes  Int?
-  notesMarkdown    String?
-  createdAt        DateTime           @default(now())
-  updatedAt        DateTime           @updatedAt
+  id                String             @id @default(cuid())
+  memberId          String
+  practiceId        String
+  goalId            String?
+  startAt           DateTime
+  endAt             DateTime?
+  durationMinutes   Int?
+  notesMarkdown     String?
+  moodBefore        Int?               // 1-10 scale
+  moodAfter         Int?               // 1-10 scale
+  energyBefore      Int?               // 1-10 scale
+  energyAfter       Int?               // 1-10 scale
+  qualityRating     Int?               // 1-5 scale
+  techniqueNotes    String?
+  location          String?
+  companions        String[]           // Array of member IDs who practiced together
+  weather           String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
 
-  practice         PracticeDefinition @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  practice          PracticeDefinition @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  goal              PracticeGoal?      @relation(fields: [goalId], references: [id], onDelete: SetNull)
+  journalEntries    PracticeJournalEntry[]
 
   @@index([memberId])
   @@index([practiceId])
+  @@index([goalId])
   @@index([startAt])
   @@index([memberId, practiceId, startAt])
+  @@index([qualityRating])
+}
+
+model PracticeGoal {
+  id                    String           @id @default(cuid())
+  memberId              String
+  practiceId            String?
+  title                 String
+  descriptionMarkdown   String?
+  goalType              GoalType
+  targetValue           Int              // e.g., 30 days, 100 sessions, 1000 minutes
+  currentValue          Int              @default(0)
+  startDate             DateTime
+  targetDate            DateTime?
+  completedAt           DateTime?
+  abandonedAt           DateTime?
+  isActive              Boolean          @default(true)
+  reminderEnabled       Boolean          @default(false)
+  metadata              Json?            // Flexible storage for goal-specific data
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  practice              PracticeDefinition? @relation(fields: [practiceId], references: [id], onDelete: SetNull)
+  sessions              PracticeSession[]
+  milestones            PracticeMilestone[]
+
+  @@index([memberId])
+  @@index([practiceId])
+  @@index([isActive])
+  @@index([goalType])
+  @@index([targetDate])
+}
+
+model PracticeReminder {
+  id                    String           @id @default(cuid())
+  memberId              String
+  practiceId            String?
+  title                 String
+  message               String?
+  reminderTime          String           // Time in HH:MM format
+  daysOfWeek            Int[]            // 0-6, where 0 is Sunday
+  timezone              String           @default("UTC")
+  isActive              Boolean          @default(true)
+  lastTriggeredAt       DateTime?
+  nextTriggerAt         DateTime?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  practice              PracticeDefinition? @relation(fields: [practiceId], references: [id], onDelete: SetNull)
+
+  @@index([memberId])
+  @@index([practiceId])
+  @@index([isActive])
+  @@index([nextTriggerAt])
+}
+
+model PracticeMilestone {
+  id                    String           @id @default(cuid())
+  memberId              String
+  goalId                String?
+  milestoneType         MilestoneType
+  title                 String
+  descriptionMarkdown   String?
+  thresholdValue        Int
+  achievedValue         Int?
+  achievedAt            DateTime?
+  iconEmoji             String?
+  metadata              Json?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  goal                  PracticeGoal?    @relation(fields: [goalId], references: [id], onDelete: SetNull)
+
+  @@index([memberId])
+  @@index([goalId])
+  @@index([milestoneType])
+  @@index([achievedAt])
+}
+
+model PracticeInsight {
+  id                    String           @id @default(cuid())
+  memberId              String
+  insightType           InsightType
+  title                 String
+  contentMarkdown       String
+  dataSnapshot          Json?            // Stores the data used to generate insight
+  priority              Priority         @default(medium)
+  isRead                Boolean          @default(false)
+  isDismissed           Boolean          @default(false)
+  validFrom             DateTime         @default(now())
+  validUntil            DateTime?
+  generatedBy           String           @default("system") // "system", "ai", "coach"
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  @@index([memberId])
+  @@index([insightType])
+  @@index([isRead])
+  @@index([priority])
+  @@index([validFrom])
+}
+
+model PracticeTag {
+  id                    String                @id @default(cuid())
+  name                  String                @unique
+  slug                  String                @unique
+  colorHex              String?
+  iconEmoji             String?
+  descriptionMarkdown   String?
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  practices             PracticeTagRelation[]
+
+  @@index([slug])
+}
+
+model PracticeTagRelation {
+  id                    String             @id @default(cuid())
+  practiceId            String
+  tagId                 String
+  createdAt             DateTime           @default(now())
+
+  practice              PracticeDefinition @relation(fields: [practiceId], references: [id], onDelete: Cascade)
+  tag                   PracticeTag        @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@unique([practiceId, tagId])
+  @@index([practiceId])
+  @@index([tagId])
+}
+
+model PracticeJournalEntry {
+  id                    String           @id @default(cuid())
+  memberId              String
+  sessionId             String?
+  title                 String?
+  contentMarkdown       String
+  mood                  Int?             // 1-10 scale
+  tags                  String[]
+  isPrivate             Boolean          @default(true)
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  session               PracticeSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  @@index([memberId])
+  @@index([sessionId])
+  @@index([createdAt])
 }
 
 enum PracticeCategory {
   meditation
   breath
   movement
+  journaling
+  contemplation
+  energy_work
+  visualization
+  body_scan
   other
+}
+
+enum DifficultyLevel {
+  beginner
+  intermediate
+  advanced
+  expert
+}
+
+enum GoalType {
+  streak_days          // Consecutive days
+  total_sessions       // Total number of sessions
+  total_minutes        // Total practice time
+  frequency_weekly     // Sessions per week
+  custom              // Custom goal logic
+}
+
+enum MilestoneType {
+  first_session
+  streak_milestone     // 7, 30, 100, 365 day streaks
+  session_count        // 10, 50, 100, 500, 1000 sessions
+  time_milestone       // 100, 500, 1000, 10000 minutes
+  quality_achievement  // Consistent high quality
+  consistency         // Regular practice over time
+  custom
+}
+
+enum InsightType {
+  pattern_detected     // "You practice more on weekends"
+  recommendation       // "Try morning practice"
+  achievement          // "You've maintained consistency"
+  warning             // "Practice frequency declining"
+  milestone_reached   // "Approaching a milestone"
+  correlation         // "Better mood after breathwork"
+  comparison          // "This month vs last month"
+  celebration         // Positive reinforcement
+}
+
+enum Priority {
+  low
+  medium
+  high
+  urgent
 }
